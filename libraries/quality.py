@@ -26,6 +26,7 @@ from libraries.constants import (
     LONGITUDE_RANGE,
     FRESHNESS_THRESHOLD_HOURS,
     LOCATION_CARDINALITY_ALERT_THRESHOLD,
+    EQUIPMENT_CARDINALITY_ALERT_THRESHOLD,
 )
 
 logger = logging.getLogger(__name__)
@@ -518,6 +519,53 @@ def compute_schema_drift(
     return metrics
 
 
+def compute_equipment_cardinality(
+    raw_objects: list[dict[str, Any]],
+    dataset_name: str,
+    build_timestamp: str,
+    alert_threshold: float = EQUIPMENT_CARDINALITY_ALERT_THRESHOLD,
+) -> list[dict[str, Any]]:
+    """
+    Compute the percentage of objects with >1 equipment entry.
+
+    Mirrors the location cardinality alert. The pipeline currently flattens
+    equipment by taking index 0. If objects start carrying multiple equipment
+    entries, this alert fires so you can decide whether to explode equipment
+    into a separate dataset (like location_history) or adopt a different
+    flattening strategy.
+
+    Args:
+        raw_objects: List of parsed JSON dicts (pre-flattening).
+        dataset_name: Identifier for this dataset.
+        build_timestamp: ISO 8601 timestamp of the current build.
+        alert_threshold: Percentage threshold that triggers an alert.
+
+    Returns:
+        A single metric row with the multi-equipment percentage.
+    """
+    if not raw_objects:
+        return []
+
+    total = len(raw_objects)
+    multi_count = sum(
+        1 for obj in raw_objects
+        if len(obj.get("equipment", [])) > 1
+    )
+    rate = multi_count / total
+
+    details = f"{multi_count}/{total} objects have >1 equipment entry."
+    if rate > alert_threshold:
+        details += (
+            f" ALERT: exceeds threshold of {alert_threshold:.1%}. "
+            "Review equipment flattening strategy."
+        )
+
+    return [_make_metric(
+        dataset_name, build_timestamp,
+        "equipment_cardinality_multi_rate", rate, details,
+    )]
+
+
 # The top-level keys the pipeline currently processes. Used by schema drift
 # detection. Update this when you add support for new top-level blocks.
 KNOWN_TOP_LEVEL_KEYS: frozenset[str] = frozenset({
@@ -539,12 +587,13 @@ def run_dataset_checks(
     Run all Tier 2 (dataset-level) quality checks.
 
     Collects null rates, row counts, domain distribution, location
-    cardinality, and schema drift into a single list of metric rows.
+    cardinality, equipment cardinality, and schema drift into a single
+    list of metric rows.
 
     Args:
         df: The flattened output DataFrame.
-        raw_objects: The parsed JSON dicts (for location cardinality and
-                     schema drift checks that need pre-flattened data).
+        raw_objects: The parsed JSON dicts (for cardinality and schema
+                     drift checks that need pre-flattened data).
         dataset_name: Identifier for this dataset.
         build_timestamp: ISO 8601 timestamp of the current build.
         previous_row_count: Row count from prior build (None if first build).
@@ -561,6 +610,9 @@ def run_dataset_checks(
         df, dataset_name, build_timestamp
     ))
     metrics.extend(compute_location_cardinality(
+        raw_objects, dataset_name, build_timestamp
+    ))
+    metrics.extend(compute_equipment_cardinality(
         raw_objects, dataset_name, build_timestamp
     ))
     metrics.extend(compute_schema_drift(
@@ -635,7 +687,7 @@ def check_delivery_gaps(
         )]
 
     timestamps = pd.to_datetime(manifest_df["ingestion_timestamp"], utc=True)
-    timestamps = timestamps.sort_values()
+    timestamps = pd.Series(timestamps).sort_values()
 
     metrics = []
     for i in range(1, len(timestamps)):

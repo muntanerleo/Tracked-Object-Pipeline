@@ -130,3 +130,6 @@ FRESHNESS_THRESHOLD_HOURS: int = 72
 # If this percentage of objects have location array cardinality > 1,
 # raise an alert to review the snapshot vs. incremental strategy.
 LOCATION_CARDINALITY_ALERT_THRESHOLD: float = 0.0
+
+# Same threshold applied to equipment array cardinality.
+EQUIPMENT_CARDINALITY_ALERT_THRESHOLD: float = 0.0

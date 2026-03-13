@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tracked_object_v6",
+  "title": "Tracked Object",
+  "description": "Schema for multi-domain tracked objects ingested from S3. Version field tracks schema evolution.",
+  "type": "object",
+  "required": [
+    "version",
+    "overallClassification",
+    "id",
+    "name",
+    "sourceId",
+    "createdDate",
+    "lastUpdatedDate",
+    "ontology",
+    "location"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "description": "Schema version number."
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Primary identifier for this tracked object."
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name of the tracked object."
+    },
+    "sourceId": {
+      "type": "string",
+      "description": "Upstream system identifier."
+    },
+    "createdDate": {
+      "type": "integer",
+      "description": "Epoch seconds when the object was first created."
+    },
+    "lastUpdatedDate": {
+      "type": "integer",
+      "description": "Epoch seconds when the object was last updated."
+    },
+    "overallClassification": {
+      "$ref": "#/$defs/classificationBlock",
+      "description": "Object-level classification markings."
+    },
+    "ontology": {
+      "type": "object",
+      "description": "Ontology metadata common to all domains.",
+      "required": ["domain"],
+      "properties": {
+        "affiliation": { "$ref": "#/$defs/ismWrappedString" },
+        "nationality": { "$ref": "#/$defs/ismWrappedString" },
+        "allegiance": { "$ref": "#/$defs/ismWrappedString" },
+        "echelon": { "$ref": "#/$defs/ismWrappedString" },
+        "domain": { "$ref": "#/$defs/ismWrappedString" },
+        "coi": { "$ref": "#/$defs/ismWrappedString" }
+      },
+      "additionalProperties": true
+    },
+    "location": {
+      "type": "array",
+      "description": "Array of location observations. Typically one entry; may grow over time.",
+      "items": { "$ref": "#/$defs/locationEntry" }
+    },
+    "equipment": {
+      "type": "array",
+      "description": "Equipment entries. Currently one per object; cardinality may grow.",
+      "x-flatten": {
+        "strategy": "first",
+        "prefix": "equipment"
+      },
+      "items": { "$ref": "#/$defs/equipmentEntry" }
+    },
+    "enterpriseObjectId": {
+      "$ref": "#/$defs/ismWrappedString",
+      "description": "Enterprise-level object identifier."
+    },
+    "maritimeMetadata": {
+      "$ref": "#/$defs/maritimeMetadataBlock",
+      "description": "Domain-specific metadata for MARITIME objects."
+    },
+    "airMetadata": {
+      "$ref": "#/$defs/airMetadataBlock",
+      "description": "Domain-specific metadata for AIR objects."
+    },
+    "landMetadata": {
+      "$ref": "#/$defs/landMetadataBlock",
+      "description": "Domain-specific metadata for LAND objects."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "ismBlock": {
+      "type": "object",
+      "description": "Information Security Marking (ISM) metadata envelope.",
+      "required": ["classification"],
+      "properties": {
+        "banner": { "type": "string" },
+        "classification": {
+          "type": "string",
+          "enum": ["U", "C", "S", "TS"]
+        },
+        "ownerProducer": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "releaseableTo": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "disseminationControls": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "sciControls": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "classificationBlock": {
+      "type": "object",
+      "description": "Top-level overall classification block.",
+      "required": ["classification"],
+      "properties": {
+        "banner": { "type": "string" },
+        "classification": {
+          "type": "string",
+          "enum": ["U", "C", "S", "TS"]
+        },
+        "ownerProducer": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "releaseableTo": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "disseminationControls": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "sciControls": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ismWrappedString": {
+      "type": "object",
+      "description": "A string value wrapped in an ISM classification envelope.",
+      "required": ["value", "ism"],
+      "properties": {
+        "value": { "type": "string" },
+        "ism": { "$ref": "#/$defs/ismBlock" }
+      },
+      "additionalProperties": false
+    },
+    "locationEntry": {
+      "type": "object",
+      "description": "A single geospatial observation.",
+      "required": ["id", "timestamp", "latitude", "longitude"],
+      "properties": {
+        "ism": { "$ref": "#/$defs/ismBlock" },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "derivation": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "equipmentEntry": {
+      "type": "object",
+      "description": "A single equipment record with ISM-wrapped fields.",
+      "properties": {
+        "condition": { "$ref": "#/$defs/ismWrappedString" },
+        "equipmentType": { "$ref": "#/$defs/ismWrappedString" },
+        "operationalStatus": { "$ref": "#/$defs/ismWrappedString" }
+      },
+      "additionalProperties": true
+    },
+    "maritimeMetadataBlock": {
+      "type": "object",
+      "description": "Domain-specific metadata for maritime tracked objects.",
+      "properties": {
+        "sconum": { "$ref": "#/$defs/ismWrappedString" },
+        "imo": { "$ref": "#/$defs/ismWrappedString" },
+        "mmsi": { "$ref": "#/$defs/ismWrappedString" },
+        "hullNumber": { "$ref": "#/$defs/ismWrappedString" },
+        "pennantNumber": { "$ref": "#/$defs/ismWrappedString" },
+        "shipClass": { "$ref": "#/$defs/ismWrappedString" },
+        "shipName": { "$ref": "#/$defs/ismWrappedString" }
+      },
+      "additionalProperties": true
+    },
+    "airMetadataBlock": {
+      "type": "object",
+      "description": "Domain-specific metadata for air tracked objects. Extend as schema becomes available.",
+      "properties": {},
+      "additionalProperties": true
+    },
+    "landMetadataBlock": {
+      "type": "object",
+      "description": "Domain-specific metadata for land tracked objects. Extend as schema becomes available.",
+      "properties": {},
+      "additionalProperties": true
+    }
+  }
+}
